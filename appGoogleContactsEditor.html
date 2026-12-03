@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV Editor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #181b23;
+  --surface-hover: #1e2230;
+  --border: #2a2e3b;
+  --border-focus: #4a7cff;
+  --text: #e2e4ea;
+  --text-dim: #7a7f8e;
+  --accent: #4a7cff;
+  --accent-soft: rgba(74,124,255,0.12);
+  --danger: #ff4a6a;
+  --danger-soft: rgba(255,74,106,0.12);
+  --success: #3ecf8e;
+  --success-soft: rgba(62,207,142,0.12);
+  --warn: #f5a623;
+  --warn-soft: rgba(245,166,35,0.12);
+  --header-bg: #141720;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+  --font-sans: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-sans); min-height: 100vh; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+@keyframes fadeIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+
+/* Drop zone */
+#drop-zone {
+  display: flex; align-items: center; justify-content: center; min-height: 100vh;
+}
+#drop-box {
+  width: 480px; padding: 48px; border-radius: 16px; border: 2px dashed var(--border);
+  background: var(--surface); text-align: center; cursor: pointer; transition: border-color 0.2s;
+}
+#drop-box:hover { border-color: var(--accent); }
+#drop-box .icon { font-size: 48px; margin-bottom: 16px; }
+#drop-box .title { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+#drop-box .sub { font-size: 13px; color: var(--text-dim); line-height: 1.5; }
+
+/* Editor */
+#editor { display: none; min-height: 100vh; position: relative; }
+
+/* Notification */
+#notification {
+  position: fixed; top: 16px; right: 16px; z-index: 9999; padding: 10px 18px;
+  border-radius: 8px; font-size: 13px; font-weight: 600; display: none;
+  animation: fadeIn 0.2s ease;
+}
+
+/* Toolbar */
+#toolbar {
+  position: sticky; top: 0; z-index: 100; background: var(--header-bg);
+  border-bottom: 1px solid var(--border); padding: 10px 16px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  backdrop-filter: blur(12px);
+}
+#toolbar .logo { font-weight: 700; font-size: 14px; color: var(--accent); font-family: var(--font-mono); margin-right: 8px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+  border-radius: 4px; font-size: 11px; font-weight: 600; font-family: var(--font-mono); letter-spacing: 0.3px;
+}
+.badge-accent { background: var(--accent-soft); color: var(--accent); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-success { background: var(--success-soft); color: var(--success); }
+
+.spacer { flex: 1; }
+
+.btn {
+  padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  font-family: var(--font-sans); cursor: pointer; transition: all 0.15s;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.btn-default { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.btn-accent { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); }
+.btn-danger { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger); }
+.btn-success { border: 1px solid var(--success); background: var(--success-soft); color: var(--success); padding: 6px 14px; font-size: 13px; }
+
+#search-wrap { position: relative; }
+#search-input {
+  padding: 6px 12px 6px 30px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 12px; font-family: var(--font-mono);
+  width: 200px; outline: none;
+}
+#search-input:focus { border-color: var(--accent); }
+#search-icon { position: absolute; left: 10px; top: 7px; font-size: 13px; color: var(--text-dim); pointer-events: none; }
+
+/* Column Manager */
+#col-manager {
+  display: none; position: sticky; top: 52px; z-index: 99; background: var(--surface);
+  border-bottom: 1px solid var(--border); padding: 12px 16px; max-height: 200px; overflow-y: auto;
+}
+#col-manager .header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+#col-manager .header span { font-size: 12px; font-weight: 600; color: var(--text-dim); }
+#col-manager .header label { font-size: 12px; color: var(--text-dim); display: flex; align-items: center; gap: 4px; cursor: pointer; }
+#col-manager .header input[type=checkbox] { accent-color: var(--accent); }
+#col-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.col-btn {
+  padding: 3px 8px; border-radius: 4px; font-size: 11px; font-family: var(--font-mono);
+  cursor: pointer; border: 1px solid; transition: all 0.15s;
+}
+
+/* Table */
+#table-wrap { overflow: auto; max-height: calc(100vh - 110px); }
+#data-table {
+  min-width: 100%; width: max-content; border-collapse: separate; border-spacing: 0;
+  font-size: 12px; font-family: var(--font-mono);
+}
+#data-table thead th {
+  position: sticky; top: 0; z-index: 10; background: var(--header-bg);
+  padding: 8px 10px; text-align: left; font-weight: 700; font-size: 11px;
+  color: var(--text-dim); cursor: pointer; white-space: nowrap; user-select: none;
+  letter-spacing: 0.3px; text-transform: uppercase; border-bottom: 2px solid var(--border);
+}
+#data-table thead th.sorted { color: var(--accent); border-bottom-color: var(--accent); }
+#data-table thead th.th-check, #data-table thead th.th-num {
+  width: 40px; text-align: center; cursor: default;
+}
+#data-table thead th.th-num { font-size: 10px; }
+#data-table tbody tr { transition: background 0.1s; }
+#data-table tbody td {
+  padding: 0; border-bottom: 1px solid var(--border); min-width: 80px; max-width: 300px; cursor: text;
+}
+#data-table tbody td.td-check, #data-table tbody td.td-num {
+  padding: 4px 6px; text-align: center; cursor: default;
+}
+#data-table tbody td.td-num { color: var(--text-dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+.cell-display {
+  padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 24px;
+}
+.cell-empty { color: var(--text-dim); }
+.cell-modified { background: var(--warn-soft); }
+.cell-edit-input {
+  width: 100%; padding: 5px 8px; border: 2px solid var(--accent); border-radius: 0;
+  background: var(--bg); color: var(--text); font-size: 12px; font-family: var(--font-mono);
+  outline: none; box-sizing: border-box;
+}
+input[type=checkbox] { accent-color: var(--accent); }
+
+/* Footer */
+#footer {
+  position: sticky; bottom: 0; background: var(--header-bg);
+  border-top: 1px solid var(--border); padding: 8px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; color: var(--text-dim); z-index: 50;
+}
+#footer-filename { font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+
+<input type="file" id="file-input" accept=".csv" style="display:none">
+<div id="notification"></div>
+
+<!-- Drop Zone -->
+<div id="drop-zone">
+  <div id="drop-box">
+    <div class="icon">📄</div>
+    <div class="title">Importa file CSV</div>
+    <div class="sub">Clicca o trascina un file .csv qui</div>
+  </div>
+</div>
+
+<!-- Editor -->
+<div id="editor">
+  <div id="toolbar">
+    <span class="logo">CSV EDITOR</span>
+    <span id="badge-rows" class="badge badge-accent"></span>
+    <span id="badge-cols" class="badge badge-accent"></span>
+    <span id="badge-changes" class="badge badge-warn" style="display:none"></span>
+    <span id="badge-results" class="badge badge-success" style="display:none"></span>
+    <button class="btn btn-success" id="btn-standardize">⚡ Standardizza</button>
+    <div class="spacer"></div>
+    <div id="search-wrap">
+      <span id="search-icon">🔍</span>
+      <input type="text" id="search-input" placeholder="Cerca...">
+    </div>
+    <button class="btn btn-default" id="btn-columns">⚙ Colonne</button>
+    <button class="btn btn-default" id="btn-add-row">＋ Riga</button>
+    <button class="btn btn-danger" id="btn-delete" style="display:none">🗑 Elimina</button>
+    <button class="btn btn-default" id="btn-undo" style="display:none">↩ Undo</button>
+    <button class="btn btn-accent" id="btn-export">💾 Esporta copia</button>
+    <button class="btn btn-default" id="btn-close">✕ Chiudi</button>
+  </div>
+
+  <div id="col-manager">
+    <div class="header">
+      <span>GESTIONE COLONNE</span>
+      <label><input type="checkbox" id="auto-hide-empty" checked> Nascondi colonne vuote</label>
+      <button class="btn btn-default" id="btn-show-all" style="font-size:11px;padding:3px 8px">Mostra tutte</button>
+    </div>
+    <div id="col-buttons"></div>
+  </div>
+
+  <div id="table-wrap">
+    <table id="data-table">
+      <thead><tr id="thead-row"></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div id="footer">
+    <div><span id="footer-filename"></span><span style="margin:0 8px">·</span><span id="footer-count"></span></div>
+  </div>
+</div>
+
+<script>
+const state = {
+  headers: [],
+  data: [],
+  originalData: [],
+  fileName: '',
+  search: '',
+  hiddenCols: new Set(),
+  autoHideEmpty: true,
+  showColManager: false,
+  editCell: null,
+  sortCol: null,
+  sortDir: 'asc',
+  changeLog: [],
+  selectedRows: new Set(),
+};
+
+// === CSV PARSE / SERIALIZE ===
+function parseCsv(text) {
+  const rows = [];
+  let current = '', inQuotes = false, row = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i+1] === '"') { current += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else current += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { row.push(current); current = ''; }
+      else if (ch === '\n' || (ch === '\r' && text[i+1] === '\n')) {
+        row.push(current); current = '';
+        if (row.length > 1 || row.some(c => c.trim())) rows.push(row);
+        row = [];
+        if (ch === '\r') i++;
+      } else current += ch;
+    }
+  }
+  if (current || row.length) {
+    row.push(current);
+    if (row.length > 1 || row.some(c => c.trim())) rows.push(row);
+  }
+  return rows;
+}
+
+function toCsv(headers, data) {
+  const esc = v => { const s = v ?? ''; return (s.includes(',') || s.includes('"') || s.includes('\n')) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [headers.map(esc).join(',')];
+  data.forEach(row => lines.push(headers.map((_, i) => esc(row[i] ?? '')).join(',')));
+  return lines.join('\r\n');
+}
+
+// === COMPUTED ===
+function getEmptyColIndices() {
+  const s = new Set();
+  if (!state.data.length) return s;
+  state.headers.forEach((_, ci) => {
+    if (state.data.every(row => !(row[ci] ?? '').trim())) s.add(ci);
+  });
+  return s;
+}
+
+function getVisibleColIndices() {
+  const empty = getEmptyColIndices();
+  return state.headers.map((_, i) => i).filter(i => {
+    if (state.hiddenCols.has(i)) return false;
+    if (state.autoHideEmpty && empty.has(i)) return false;
+    return true;
+  });
+}
+
+function getFilteredIndices() {
+  if (!state.search.trim()) return state.data.map((_, i) => i);
+  const q = state.search.toLowerCase();
+  return state.data.map((row, i) => row.some(cell => (cell ?? '').toLowerCase().includes(q)) ? i : -1).filter(i => i >= 0);
+}
+
+function getSortedIndices() {
+  const filtered = getFilteredIndices();
+  if (state.sortCol === null) return filtered;
+  return [...filtered].sort((a, b) => {
+    const va = (state.data[a][state.sortCol] ?? '').toLowerCase();
+    const vb = (state.data[b][state.sortCol] ?? '').toLowerCase();
+    const cmp = va.localeCompare(vb);
+    return state.sortDir === 'asc' ? cmp : -cmp;
+  });
+}
+
+function getModifiedCells() {
+  const s = new Set();
+  if (!state.originalData.length) return s;
+  state.data.forEach((row, ri) => {
+    if (ri >= state.originalData.length) {
+      row.forEach((_, ci) => s.add(`${ri}-${ci}`));
+    } else {
+      row.forEach((cell, ci) => {
+        if ((cell ?? '') !== (state.originalData[ri]?.[ci] ?? '')) s.add(`${ri}-${ci}`);
+      });
+    }
+  });
+  return s;
+}
+
+// === NOTIFICATION ===
+let notifyTimeout = null;
+function notify(msg, type = 'success') {
+  const el = document.getElementById('notification');
+  const colors = { success: ['var(--success-soft)', 'var(--success)'], warn: ['var(--warn-soft)', 'var(--warn)'], danger: ['var(--danger-soft)', 'var(--danger)'] };
+  const [bg, fg] = colors[type] || colors.success;
+  el.style.background = bg; el.style.color = fg; el.style.border = `1px solid ${fg}`;
+  el.textContent = msg; el.style.display = 'block'; el.style.animation = 'none';
+  el.offsetHeight; el.style.animation = 'fadeIn 0.2s ease';
+  clearTimeout(notifyTimeout);
+  notifyTimeout = setTimeout(() => el.style.display = 'none', 2500);
+}
+
+// === FILE HANDLING ===
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const rows = parseCsv(e.target.result);
+    if (rows.length < 2) return notify('File vuoto o non valido', 'danger');
+    const h = rows[0];
+    const d = rows.slice(1).map(r => { while (r.length < h.length) r.push(''); return r.slice(0, h.length); });
+    state.headers = h;
+    state.data = d;
+    state.originalData = d.map(r => [...r]);
+    state.fileName = file.name;
+    state.search = ''; state.hiddenCols = new Set(); state.autoHideEmpty = true;
+    state.sortCol = null; state.sortDir = 'asc'; state.changeLog = [];
+    state.selectedRows = new Set(); state.editCell = null; state.showColManager = false;
+    document.getElementById('search-input').value = '';
+    document.getElementById('auto-hide-empty').checked = true;
+    document.getElementById('drop-zone').style.display = 'none';
+    document.getElementById('editor').style.display = 'block';
+    render();
+    notify(`Importati ${d.length} record, ${h.length} colonne`);
+  };
+  reader.readAsText(file);
+}
+
+// === ACTIONS ===
+function commitEdit() {
+  if (!state.editCell) return;
+  const { row, col } = state.editCell;
+  const input = document.getElementById('cell-edit-active');
+  if (!input) { state.editCell = null; return; }
+  const newVal = input.value;
+  const oldVal = state.data[row][col] ?? '';
+  if (oldVal !== newVal) {
+    state.data[row][col] = newVal;
+    state.changeLog.push({ type: 'edit', row, col, header: state.headers[col], oldVal, newVal, ts: Date.now() });
+  }
+  state.editCell = null;
+  render();
+}
+
+function startEdit(ri, ci) {
+  commitEdit();
+  state.editCell = { row: ri, col: ci };
+  render();
+  const input = document.getElementById('cell-edit-active');
+  if (input) { input.focus(); input.select(); }
+}
+
+function addRow() {
+  state.data.push(state.headers.map(() => ''));
+  state.changeLog.push({ type: 'add', row: state.data.length - 1, ts: Date.now() });
+  render();
+  notify('Riga aggiunta');
+}
+
+function deleteSelected() {
+  if (!state.selectedRows.size) return;
+  const count = state.selectedRows.size;
+  state.data = state.data.filter((_, i) => !state.selectedRows.has(i));
+  state.changeLog.push({ type: 'delete', count, ts: Date.now() });
+  state.selectedRows = new Set();
+  render();
+  notify(`${count} righe eliminate`, 'warn');
+}
+
+function exportCsv() {
+  const csv = toCsv(state.headers, state.data);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const base = state.fileName.replace(/\.csv$/i, '');
+  const ts = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-');
+  a.href = url; a.download = `${base}_modified_${ts}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  notify('CSV esportato');
+}
+
+function standardize() {
+  const labelCols = ['Phone 1 - Label', 'Phone 2 - Label'];
+  const valueCols = ['Phone 1 - Value', 'Phone 2 - Value'];
+  const labelIndices = labelCols.map(h => state.headers.indexOf(h)).filter(i => i >= 0);
+  const valueIndices = valueCols.map(h => state.headers.indexOf(h)).filter(i => i >= 0);
+  if (!labelIndices.length && !valueIndices.length) return notify('Colonne telefono non trovate', 'danger');
+  const mobileLabels = ['mobile', 'cellulare', 'other'];
+  let changes = 0;
+  state.data.forEach(row => {
+    labelIndices.forEach(ci => {
+      if (mobileLabels.includes((row[ci] ?? '').trim().toLowerCase())) { row[ci] = ''; changes++; }
+    });
+    valueIndices.forEach(ci => {
+      let v = (row[ci] ?? '').trim();
+      if (!v) return;
+      const orig = row[ci];
+      v = v.replace(/\s+/g, '');
+      if (!v.startsWith('+')) v = '+39' + v;
+      if (v !== orig) { row[ci] = v; changes++; }
+    });
+  });
+  state.changeLog.push({ type: 'standardize', ts: Date.now() });
+  render();
+  notify(`Standardizzazione completata: ${changes} modifiche`, 'success');
+}
+
+function undoLast() {
+  if (!state.changeLog.length) return;
+  const last = state.changeLog[state.changeLog.length - 1];
+  if (last.type === 'edit') state.data[last.row][last.col] = last.oldVal;
+  state.changeLog.pop();
+  render();
+  notify('Undo eseguito');
+}
+
+function toggleSort(ci) {
+  if (state.sortCol === ci) {
+    if (state.sortDir === 'asc') state.sortDir = 'desc';
+    else { state.sortCol = null; state.sortDir = 'asc'; }
+  } else { state.sortCol = ci; state.sortDir = 'asc'; }
+  render();
+}
+
+function closeEditor() {
+  state.headers = []; state.data = []; state.originalData = []; state.fileName = '';
+  document.getElementById('editor').style.display = 'none';
+  document.getElementById('drop-zone').style.display = 'flex';
+}
+
+// === RENDER ===
+function render() {
+  const visCols = getVisibleColIndices();
+  const sorted = getSortedIndices();
+  const modified = getModifiedCells();
+  const changeCount = modified.size;
+  const empty = getEmptyColIndices();
+
+  // Badges
+  document.getElementById('badge-rows').textContent = `${state.data.length} righe`;
+  document.getElementById('badge-cols').textContent = `${visCols.length}/${state.headers.length} col`;
+  const bc = document.getElementById('badge-changes');
+  if (changeCount > 0) { bc.textContent = `${changeCount} modifiche`; bc.style.display = ''; } else bc.style.display = 'none';
+  const br = document.getElementById('badge-results');
+  if (state.search) { br.textContent = `${sorted.length} risultati`; br.style.display = ''; } else br.style.display = 'none';
+
+  // Conditional buttons
+  document.getElementById('btn-delete').style.display = state.selectedRows.size > 0 ? '' : 'none';
+  document.getElementById('btn-delete').textContent = `🗑 Elimina (${state.selectedRows.size})`;
+  document.getElementById('btn-undo').style.display = state.changeLog.length > 0 ? '' : 'none';
+
+  // Column manager
+  const cm = document.getElementById('col-manager');
+  cm.style.display = state.showColManager ? 'block' : 'none';
+  if (state.showColManager) {
+    const cb = document.getElementById('col-buttons');
+    cb.innerHTML = '';
+    state.headers.forEach((h, i) => {
+      const isEmpty = empty.has(i);
+      const isHidden = state.hiddenCols.has(i) || (state.autoHideEmpty && isEmpty);
+      const btn = document.createElement('button');
+      btn.className = 'col-btn';
+      btn.textContent = (h || `Col ${i}`) + (isEmpty ? ' (vuota)' : '');
+      btn.style.borderColor = isHidden ? 'var(--border)' : 'var(--accent)';
+      btn.style.background = isHidden ? 'transparent' : 'var(--accent-soft)';
+      btn.style.color = isHidden ? 'var(--text-dim)' : 'var(--accent)';
+      btn.style.opacity = (isEmpty && state.autoHideEmpty && !state.hiddenCols.has(i)) ? '0.4' : '1';
+      btn.style.textDecoration = isHidden ? 'line-through' : 'none';
+      btn.onclick = () => {
+        if (state.hiddenCols.has(i)) state.hiddenCols.delete(i); else state.hiddenCols.add(i);
+        render();
+      };
+      cb.appendChild(btn);
+    });
+  }
+
+  // Table head
+  const thead = document.getElementById('thead-row');
+  thead.innerHTML = '';
+  // Checkbox all
+  const thCheck = document.createElement('th');
+  thCheck.className = 'th-check';
+  const cbAll = document.createElement('input');
+  cbAll.type = 'checkbox';
+  cbAll.checked = state.selectedRows.size === state.data.length && state.data.length > 0;
+  cbAll.onchange = () => {
+    if (state.selectedRows.size === state.data.length) state.selectedRows = new Set();
+    else state.selectedRows = new Set(state.data.map((_, i) => i));
+    render();
+  };
+  thCheck.appendChild(cbAll);
+  thead.appendChild(thCheck);
+  // # col
+  const thNum = document.createElement('th');
+  thNum.className = 'th-num'; thNum.textContent = '#';
+  thead.appendChild(thNum);
+  // Data cols
+  visCols.forEach(ci => {
+    const th = document.createElement('th');
+    th.textContent = state.headers[ci];
+    if (state.sortCol === ci) {
+      th.classList.add('sorted');
+      th.textContent += state.sortDir === 'asc' ? ' ▲' : ' ▼';
+    }
+    th.onclick = () => toggleSort(ci);
+    thead.appendChild(th);
+  });
+
+  // Table body
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  sorted.forEach(ri => {
+    const tr = document.createElement('tr');
+    const isSelected = state.selectedRows.has(ri);
+    if (isSelected) tr.style.background = 'var(--accent-soft)';
+    tr.onmouseenter = () => { if (!state.selectedRows.has(ri)) tr.style.background = 'var(--surface-hover)'; };
+    tr.onmouseleave = () => { if (!state.selectedRows.has(ri)) tr.style.background = isSelected ? 'var(--accent-soft)' : ''; };
+
+    // Checkbox
+    const tdCb = document.createElement('td');
+    tdCb.className = 'td-check';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = isSelected;
+    cb.onchange = () => {
+      if (state.selectedRows.has(ri)) state.selectedRows.delete(ri); else state.selectedRows.add(ri);
+      render();
+    };
+    tdCb.appendChild(cb); tr.appendChild(tdCb);
+
+    // Row number
+    const tdNum = document.createElement('td');
+    tdNum.className = 'td-num'; tdNum.textContent = ri + 1;
+    tr.appendChild(tdNum);
+
+    // Data cells
+    visCols.forEach(ci => {
+      const td = document.createElement('td');
+      const isEditing = state.editCell && state.editCell.row === ri && state.editCell.col === ci;
+      const isMod = modified.has(`${ri}-${ci}`);
+      if (isMod) td.classList.add('cell-modified');
+
+      if (isEditing) {
+        const input = document.createElement('input');
+        input.id = 'cell-edit-active';
+        input.className = 'cell-edit-input';
+        input.value = state.data[ri][ci] ?? '';
+        input.onblur = () => commitEdit();
+        input.onkeydown = e => {
+          if (e.key === 'Enter') { commitEdit(); }
+          else if (e.key === 'Escape') { state.editCell = null; render(); }
+          else if (e.key === 'Tab') {
+            e.preventDefault(); commitEdit();
+            const idx = visCols.indexOf(ci);
+            const nextCi = e.shiftKey ? visCols[idx - 1] : visCols[idx + 1];
+            if (nextCi !== undefined) setTimeout(() => startEdit(ri, nextCi), 0);
+          }
+        };
+        td.appendChild(input);
+      } else {
+        const div = document.createElement('div');
+        div.className = 'cell-display';
+        const val = state.data[ri][ci] ?? '';
+        div.textContent = val.trim() ? val : '—';
+        if (!val.trim()) div.classList.add('cell-empty');
+        div.title = val;
+        td.onclick = () => startEdit(ri, ci);
+        td.appendChild(div);
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+
+  // Footer
+  document.getElementById('footer-filename').textContent = state.fileName;
+  document.getElementById('footer-count').textContent = `${sorted.length} di ${state.data.length} righe`;
+}
+
+// === EVENT BINDINGS ===
+document.getElementById('drop-box').onclick = () => document.getElementById('file-input').click();
+document.getElementById('file-input').onchange = e => handleFile(e.target.files[0]);
+document.getElementById('drop-zone').ondragover = e => e.preventDefault();
+document.getElementById('drop-zone').ondrop = e => {
+  e.preventDefault(); e.stopPropagation();
+  const file = e.dataTransfer?.files?.[0];
+  if (file && file.name.endsWith('.csv')) handleFile(file);
+};
+document.getElementById('search-input').oninput = e => { state.search = e.target.value; render(); };
+document.getElementById('btn-columns').onclick = () => { state.showColManager = !state.showColManager; render(); };
+document.getElementById('btn-add-row').onclick = addRow;
+document.getElementById('btn-delete').onclick = deleteSelected;
+document.getElementById('btn-undo').onclick = undoLast;
+document.getElementById('btn-export').onclick = exportCsv;
+document.getElementById('btn-close').onclick = closeEditor;
+document.getElementById('btn-standardize').onclick = standardize;
+document.getElementById('auto-hide-empty').onchange = e => { state.autoHideEmpty = e.target.checked; render(); };
+document.getElementById('btn-show-all').onclick = () => { state.hiddenCols = new Set(); render(); };
+</script>
+</body>
+</html>
