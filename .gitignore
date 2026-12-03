@@ -1,0 +1,21 @@
+# Dati dei contatti (CSV importati ed esportati): dati personali, mai nel repo
+*.csv
+
+# Editor e IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# File di sistema
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# File locali e segreti
+.env
+.env.*
+
+# Log e file spuri
+*.log
+*.stackdump
